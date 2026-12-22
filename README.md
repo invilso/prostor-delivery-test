@@ -1,6 +1,6 @@
 # Delivery receiving
 
-`app.py` contains the API and in-memory storage. `tests/test_api.py` contains API tests. Each delivery holds its invoice and scans. Data resets on restart. The service uses one process and expects sequential requests. Summary generation loops over the scans and sorts SKUs.
+`app.py` contains the API and in-memory storage, `services.py` has the scan and summary logic, and `tests/test_api.py` contains API tests. Each delivery holds its invoice and scans. Data resets on restart. The service uses one process and expects sequential requests. Summary generation loops over the scans and sorts SKUs.
 
 ## Run
 
@@ -31,4 +31,4 @@ curl --json '{"scan_id":"R1","sku":"A1","quantity":3}' http://localhost:8000/del
 curl http://localhost:8000/deliveries/D-101/summary
 ```
 
-I checked whether a plain Pydantic `int` rejects booleans. It converted `True` to `1`, so I used `strict=True` for `quantity`. The tests check that `true` and `2.0` return 422 and leave the summary unchanged.
+Validating `True` with a plain Pydantic `int` returned `1`, so `quantity` uses `strict=True` to reject booleans and floats. The API tests check that `true` and `2.0` return 422 and leave the summary unchanged.

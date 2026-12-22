@@ -1,8 +1,9 @@
-from collections import defaultdict
 from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
+
+from services import ScanConflictError, build_summary, record_scan
 
 
 Code = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^[A-Z0-9-]+$")]
@@ -49,16 +50,13 @@ def register_scan(
     if delivery is None:
         raise HTTPException(status_code=404, detail="Delivery not found")
 
-    scans = delivery["scans"]
-    existing = scans.get(scan.scan_id)
-    if existing is not None:
-        if existing != scan:
-            raise HTTPException(status_code=409, detail="Scan ID already used")
+    try:
+        accepted = record_scan(delivery, scan.model_dump())
+    except ScanConflictError:
+        raise HTTPException(status_code=409, detail="Scan ID already used") from None
+    if not accepted:
         response.status_code = status.HTTP_200_OK
-        return ScanResult(accepted=False)
-
-    scans[scan.scan_id] = scan
-    return ScanResult(accepted=True)
+    return ScanResult(accepted=accepted)
 
 
 @router.get("/deliveries/{delivery_id}/summary", response_model=Summary)
@@ -67,22 +65,7 @@ def get_summary(delivery_id: str, request: Request) -> Summary:
     if delivery is None:
         raise HTTPException(status_code=404, detail="Delivery not found")
 
-    expected = delivery["expected"]
-    received: dict[str, int] = defaultdict(int)
-    for scan in delivery["scans"].values():
-        received[scan.sku] += scan.quantity
-
-    items = []
-    for sku in sorted(expected.keys() | received.keys()):
-        expected_quantity = expected.get(sku, 0)
-        received_quantity = received.get(sku, 0)
-        items.append(SummaryItem(
-            sku=sku,
-            expected=expected_quantity,
-            received=received_quantity,
-            delta=received_quantity - expected_quantity,
-        ))
-    return Summary(complete=all(item.delta == 0 for item in items), items=items)
+    return Summary(**build_summary(delivery))
 
 
 def create_app() -> FastAPI:

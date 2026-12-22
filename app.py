@@ -1,3 +1,4 @@
+from collections import defaultdict
 from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response, status
@@ -18,6 +19,18 @@ class Scan(BaseModel):
 
 class ScanResult(BaseModel):
     accepted: bool
+
+
+class SummaryItem(BaseModel):
+    sku: str
+    expected: int
+    received: int
+    delta: int
+
+
+class Summary(BaseModel):
+    complete: bool
+    items: list[SummaryItem]
 
 
 router = APIRouter()
@@ -47,6 +60,29 @@ def register_scan(
     scans[scan.scan_id] = scan
     return ScanResult(accepted=True)
 
+
+@router.get("/deliveries/{delivery_id}/summary", response_model=Summary)
+def get_summary(delivery_id: str, request: Request) -> Summary:
+    delivery = request.app.state.deliveries.get(delivery_id)
+    if delivery is None:
+        raise HTTPException(status_code=404, detail="Delivery not found")
+
+    expected = delivery["expected"]
+    received: dict[str, int] = defaultdict(int)
+    for scan in delivery["scans"].values():
+        received[scan.sku] += scan.quantity
+
+    items = []
+    for sku in sorted(expected.keys() | received.keys()):
+        expected_quantity = expected.get(sku, 0)
+        received_quantity = received.get(sku, 0)
+        items.append(SummaryItem(
+            sku=sku,
+            expected=expected_quantity,
+            received=received_quantity,
+            delta=received_quantity - expected_quantity,
+        ))
+    return Summary(complete=all(item.delta == 0 for item in items), items=items)
 
 
 def create_app() -> FastAPI:

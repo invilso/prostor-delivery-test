@@ -11,7 +11,7 @@ docker build -t delivery-receiving .
 docker run --rm -p 8000:8000 delivery-receiving
 ```
 
-Or locally with uv and Python 3.10+:
+Or locally with uv and Python 3.15+:
 
 ```sh
 uv sync --locked
